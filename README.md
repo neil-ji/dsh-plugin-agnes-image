@@ -104,6 +104,22 @@ plugin_manager install_bundle "F:\path\to\dsh-plugin-agnes-image"
 | `videoDownloadTimeoutMs` | `120000` | 视频下载超时 |
 | `maxVideoBytes` | `256 MiB` | 单个视频上限 |
 
+## 网络与代理
+
+`apihub.agnes-ai.com` 在部分网络下不可直连（DNS 被污染、或必须走本地代理）。插件默认按下面的顺序选传输：
+
+1. `HTTPS_PROXY`（其次 `https_proxy`、`ALL_PROXY`），需是 **http/https CONNECT 代理**；
+2. **macOS 系统代理**（`scutil --proxy`），所以桌面版从 Dock 启动也能连上，不必从终端带环境变量；
+3. 都没有则用普通 `fetch` 直连。
+
+补充规则：
+
+- `NO_PROXY` 命中时不走代理；`AGNES_NO_PROXY=1` 强制直连。
+- 只支持 http/https CONNECT 代理（sing-box、Clash、Charles 这类都行）；`socks5://` 会明确报错，不会静默失败。
+- `HTTP_PROXY` **不**参与判定：它在 shell 里常被别的工具设置，误用会把 API 请求绕到错误的地方。
+- 代理不可达时会报 `the proxy 127.0.0.1:7897 could not tunnel to apihub.agnes-ai.com:443 (...)`，比笼统的 `fetch failed` 好定位。
+- 没有任何依赖：代理隧道用 Node 内置的 `http`/`https`/`tls` 实现，不是 `undici` 的 `ProxyAgent`。
+
 ## 典型用法
 
 ```text
@@ -142,7 +158,7 @@ plugin_manager install_bundle "F:\path\to\dsh-plugin-agnes-image"
 无构建步骤，纯 ESM + Node 内置能力；浏览器半边是 loader 包装的片段，只 `require('react')`。
 
 ```bash
-npm test   # 60 个用例：图片请求/错误/落盘、密钥优先级、设置页、视频任务/轮询/下载/校验
+npm test   # 78 个用例：代理传输/图片请求/错误/落盘、密钥优先级、设置页、视频任务/轮询/下载/校验
 ```
 
 测试用本地 mock HTTP 服务模拟两端点与文件下载，不需要 key、不联网。
@@ -153,6 +169,7 @@ npm test   # 60 个用例：图片请求/错误/落盘、密钥优先级、设�
 index.js               插件入口：配置、注册图片与视频工具、绑定凭据解析
 client.js              设置页（settings.section）：Key 的保存 / 移除 / 状态
 lib/agnes-api.js       图片请求构造、HTTP、错误映射、下载
+lib/agnes-http.js      传输层：代理探测、CONNECT 隧道、Response 适配
 lib/agnes-video-api.js 视频创建、查询、下载与错误映射
 lib/agnes-files.js     图片/视频识别、宽高、路径与安全写入
 lib/agnes-key.js       凭据解析（配置 → 凭据库 → 环境变量）

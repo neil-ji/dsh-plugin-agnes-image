@@ -113,12 +113,28 @@ Security:
 - Exceeding `videoWaitMs` returns `pending` without cancelling the task; poll with `agnes_video_status`.
 - A create call answering `503 video queue is full` means Agnes capacity is saturated (not a bad request); retry after a minute.
 
+## Network and proxies
+
+`apihub.agnes-ai.com` is not directly reachable on every network (poisoned DNS, or a box that only gets out through a local proxy). The plugin picks its transport in this order:
+
+1. `HTTPS_PROXY` (then `https_proxy`, then `ALL_PROXY`), which must be an **http/https CONNECT proxy**;
+2. the **macOS system proxy** (`scutil --proxy`), so the desktop app works when launched from the Dock without shell variables;
+3. plain `fetch` when neither applies.
+
+Details:
+
+- `NO_PROXY` sends a matching host direct; `AGNES_NO_PROXY=1` forces direct.
+- Only http/https CONNECT proxies are supported (sing-box, Clash, Charles all qualify); a `socks5://` value fails with a clear message instead of silently degrading.
+- `HTTP_PROXY` is deliberately **not** consulted: shells set it for unrelated tooling and honouring it would reroute the API call.
+- An unreachable proxy reports `the proxy 127.0.0.1:7897 could not tunnel to apihub.agnes-ai.com:443 (...)`, which beats a bare `fetch failed`.
+- No dependencies: the tunnel is built on Node's `http`/`https`/`tls`, not `undici`'s `ProxyAgent`.
+
 ## Development
 
 No build step; plain ESM on Node built-ins. The browser half is a loader fragment that only requires `react`.
 
 ```bash
-npm test   # 60 cases: image request shape/errors/saving, key resolution, settings page, video task/poll/download/validation
+npm test   # 78 cases: proxied transport, image request shape/errors/saving, key resolution, settings page, video task/poll/download/validation
 ```
 
 The Host tests run against local mock endpoints; the client test evaluates the real fragment with a stub React and a fake credential seam. No network or key required.
@@ -127,6 +143,7 @@ The Host tests run against local mock endpoints; the client test evaluates the r
 index.js               plugin entry: config, tool registration, credential resolver
 client.js              Settings page (settings.section): save / remove / status
 lib/agnes-api.js       image request, HTTP, error mapping, download
+lib/agnes-http.js      transport: proxy discovery, CONNECT tunnel, Response adapter
 lib/agnes-video-api.js video create/query/download and error mapping
 lib/agnes-files.js     format sniffing, dimensions, paths, safe writes
 lib/agnes-key.js       key resolution (config -> credential store -> environment)

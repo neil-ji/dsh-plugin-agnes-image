@@ -5,6 +5,7 @@
  */
 
 import { createServer } from 'node:http';
+import { connect } from 'node:net';
 import { deflateSync } from 'node:zlib';
 
 const CRC_TABLE = (() => {
@@ -100,5 +101,48 @@ export async function startMockServer(handler) {
     origin,
     requests,
     close: () => new Promise((resolve) => server.close(() => resolve())),
+  };
+}
+
+/**
+ * Start a minimal HTTP CONNECT proxy that forwards every tunnel verbatim.
+ *
+ * It stands in for the local proxy a restricted network requires, so the
+ * proxied transport can be tested end to end without leaving the machine.
+ * @returns {Promise<{ origin: string, tunnels: string[], close: () => Promise<void> }>}
+ *   the proxy origin, the CONNECT targets it saw, and a closer.
+ */
+export async function startConnectProxy() {
+  const tunnels = [];
+  const server = createServer((request, response) => {
+    response.statusCode = 405;
+    response.end('CONNECT only');
+  });
+
+  server.on('connect', (request, clientSocket, head) => {
+    tunnels.push(request.url ?? '');
+    const separator = (request.url ?? '').lastIndexOf(':');
+    const host = (request.url ?? '').slice(0, separator);
+    const port = Number((request.url ?? '').slice(separator + 1));
+    const upstream = connect(port, host, () => {
+      clientSocket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+      if (head !== undefined && head.length > 0) upstream.write(head);
+      upstream.pipe(clientSocket);
+      clientSocket.pipe(upstream);
+    });
+    upstream.on('error', () => clientSocket.destroy());
+    clientSocket.on('error', () => upstream.destroy());
+  });
+
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+
+  return {
+    origin: `http://127.0.0.1:${address.port}`,
+    tunnels,
+    close: () => new Promise((resolve) => {
+      server.closeAllConnections?.();
+      server.close(() => resolve());
+    }),
   };
 }

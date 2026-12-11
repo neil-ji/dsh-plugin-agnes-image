@@ -1,6 +1,6 @@
 {
   "name": "dsh-plugin-agnes-image",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "DSH desktop plugin: text-to-image, image-to-image, and text-to-video tools for the agent, backed by Agnes Image and Video 2.5 Flash, with a Settings page that stores the key in the DSH credential store.",
   "type": "module",
   "license": "MIT",
@@ -42,7 +42,7 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test test/agnes-api.test.mjs test/agnes-key.test.mjs test/agnes-tools.test.mjs test/client.test.mjs test/video.test.mjs"
+    "test": "node --test test/agnes-http.test.mjs test/agnes-api.test.mjs test/agnes-key.test.mjs test/agnes-tools.test.mjs test/client.test.mjs test/video.test.mjs"
   },
   "engines": {
     "node": ">=20"
